@@ -105,8 +105,8 @@ class OrderIntegrationTest extends OrderIntegrationTestSupport {
         assertThat(buyer.get("/orders/me").statusCode()).isEqualTo(200);
 
         HttpResponse<String> response = buyer.get("/orders/me");
-        assertThat(body(response)).hasSize(1);
-        assertThat(body(response).get(0).get("id").asLong()).isEqualTo(id);
+        assertThat(body(response).get("content")).hasSize(1);
+        assertThat(body(response).get("content").get(0).get("id").asLong()).isEqualTo(id);
     }
 
     @Test
