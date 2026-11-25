@@ -50,6 +50,8 @@ public class OrderLine {
 
     private Instant canceledAt;
 
+    private Long paymentCancelId;
+
     OrderLine(Order order, Sku sku, int quantity) {
         if (order == null || sku == null) {
             throw new IllegalArgumentException("주문과 판매 단위가 필요합니다.");

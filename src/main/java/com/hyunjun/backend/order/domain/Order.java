@@ -203,6 +203,7 @@ public class Order extends BaseTimeEntity {
 
     private String stateMessage() {
         return switch (status) {
+            case PAYMENT_IN_PROGRESS -> "결제 확인 중인 주문입니다.";
             case PAID -> "이미 결제된 주문입니다.";
             case CANCELED -> "취소된 주문입니다.";
             case EXPIRED -> "만료된 주문입니다.";

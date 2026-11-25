@@ -76,6 +76,8 @@ public abstract class IntegrationTestSupport {
     private void deleteAllRows() {
         jdbcTemplate.update("DELETE FROM cart_items");
         jdbcTemplate.update("DELETE FROM order_lines");
+        jdbcTemplate.update("DELETE FROM payment_cancels");
+        jdbcTemplate.update("DELETE FROM payments");
         jdbcTemplate.update("DELETE FROM orders");
         jdbcTemplate.update("DELETE FROM stocks");
         jdbcTemplate.update("DELETE FROM skus");
