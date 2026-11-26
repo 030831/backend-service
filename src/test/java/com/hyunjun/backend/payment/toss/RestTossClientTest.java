@@ -393,6 +393,59 @@ class RestTossClientTest {
     }
 
     @Test
+    void 성공인데_본문이_아예_없으면_결과_모름이다() {
+        // given
+        server.enqueue(json(200, ""));
+
+        // when
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+
+        // then
+        assertThat(result).isInstanceOf(TossResult.Unknown.class);
+        assertThat(((TossResult.Unknown) result).reason()).isEqualTo("성공 응답의 본문을 읽지 못했습니다.");
+    }
+
+    @Test
+    void 성공인데_status가_없으면_결과_모름이다() {
+        // given
+        server.enqueue(json(200, """
+                {
+                    "paymentKey": "pay-key-1",
+                    "totalAmount": 30000,
+                    "balanceAmount": 30000,
+                    "isPartialCancelable": true
+                }
+                """));
+
+        // when
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+
+        // then
+        assertThat(result).isInstanceOf(TossResult.Unknown.class);
+        assertThat(((TossResult.Unknown) result).reason()).isEqualTo("성공 응답의 본문을 읽지 못했습니다.");
+    }
+
+    @Test
+    void 성공인데_paymentKey가_없으면_결과_모름이다() {
+        // given
+        server.enqueue(json(200, """
+                {
+                    "status": "DONE",
+                    "totalAmount": 30000,
+                    "balanceAmount": 30000,
+                    "isPartialCancelable": true
+                }
+                """));
+
+        // when
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+
+        // then
+        assertThat(result).isInstanceOf(TossResult.Unknown.class);
+        assertThat(((TossResult.Unknown) result).reason()).isEqualTo("성공 응답의 본문을 읽지 못했습니다.");
+    }
+
+    @Test
     void 오류인데_본문에_코드가_없으면_결과_모름이다() {
         // given
         server.enqueue(new MockResponse.Builder()
