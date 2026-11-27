@@ -90,12 +90,12 @@ class RestTossClientTest {
     }
 
     @Test
-    void 승인_요청은_인증_헤더와_본문_세_값을_보낸다() throws Exception {
+    void 승인_요청은_인증_헤더와_멱등키_헤더와_본문_세_값을_보낸다() throws Exception {
         // given
         server.enqueue(json(200, DONE_PAYMENT));
 
         // when
-        client.confirm("pay-key-1", "toss-order-1", 30_000);
+        client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         RecordedRequest request = server.takeRequest();
@@ -105,13 +105,42 @@ class RestTossClientTest {
         assertThat(request.getUrl().encodedPath()).isEqualTo("/v1/payments/confirm");
         assertThat(request.getHeaders().get("Authorization")).isEqualTo(expectedAuth);
         assertThat(request.getHeaders().get("Content-Type")).startsWith("application/json");
-        assertThat(request.getHeaders().get("Idempotency-Key")).isNull();
+        assertThat(request.getHeaders().get("Idempotency-Key")).isEqualTo("confirm-key-1");
 
         JsonNode body = jsonMapper.readTree(request.getBody().utf8());
         assertThat(body.get("paymentKey").asString()).isEqualTo("pay-key-1");
         assertThat(body.get("orderId").asString()).isEqualTo("toss-order-1");
         assertThat(body.get("amount").asLong()).isEqualTo(30_000);
         assertThat(body.size()).isEqualTo(3);
+    }
+
+    @Test
+    void 승인_전_결제를_조회하면_결제수단이_비어있다() {
+        // given
+        server.enqueue(json(200, """
+                {
+                    "paymentKey": "pay-key-1",
+                    "orderId": "toss-order-1",
+                    "status": "IN_PROGRESS",
+                    "method": null,
+                    "totalAmount": 30000,
+                    "balanceAmount": 30000,
+                    "approvedAt": null,
+                    "isPartialCancelable": true,
+                    "cancels": null
+                }
+                """));
+
+        // when
+        TossResult result = client.getPayment("pay-key-1");
+
+        // then
+        assertThat(result).isInstanceOf(TossResult.Success.class);
+
+        TossPayment payment = ((TossResult.Success) result).payment();
+        assertThat(payment.status()).isEqualTo("IN_PROGRESS");
+        assertThat(payment.method()).isNull();
+        assertThat(payment.approvedAt()).isNull();
     }
 
     @Test
@@ -178,7 +207,7 @@ class RestTossClientTest {
         server.enqueue(json(200, DONE_PAYMENT));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Success.class);
@@ -187,6 +216,7 @@ class RestTossClientTest {
         assertThat(payment.paymentKey()).isEqualTo("pay-key-1");
         assertThat(payment.orderId()).isEqualTo("toss-order-1");
         assertThat(payment.status()).isEqualTo("DONE");
+        assertThat(payment.method()).isEqualTo("카드");
         assertThat(payment.totalAmount()).isEqualTo(30_000);
         assertThat(payment.balanceAmount()).isEqualTo(30_000);
         assertThat(payment.partialCancelable()).isTrue();
@@ -202,7 +232,7 @@ class RestTossClientTest {
                 """));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isEqualTo(new TossResult.Rejected(
@@ -279,7 +309,7 @@ class RestTossClientTest {
                 """.formatted(code)));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -294,7 +324,7 @@ class RestTossClientTest {
                 """));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -313,7 +343,7 @@ class RestTossClientTest {
 
         // when
         long startedAt = System.nanoTime();
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
         Duration waited = Duration.ofNanos(System.nanoTime() - startedAt);
 
         // then
@@ -333,7 +363,7 @@ class RestTossClientTest {
 
         // when
         long startedAt = System.nanoTime();
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
         Duration waited = Duration.ofNanos(System.nanoTime() - startedAt);
 
         // then
@@ -349,7 +379,7 @@ class RestTossClientTest {
                 .build());
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -362,7 +392,7 @@ class RestTossClientTest {
         server.close();
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -374,7 +404,7 @@ class RestTossClientTest {
         server.enqueue(json(200, "{\"paymentKey\": \"pay-key-1\", \"status\":"));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -386,7 +416,7 @@ class RestTossClientTest {
         server.enqueue(json(200, "{}"));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -398,7 +428,7 @@ class RestTossClientTest {
         server.enqueue(json(200, ""));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -418,7 +448,7 @@ class RestTossClientTest {
                 """));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -438,7 +468,7 @@ class RestTossClientTest {
                 """));
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);
@@ -455,7 +485,7 @@ class RestTossClientTest {
                 .build());
 
         // when
-        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000);
+        TossResult result = client.confirm("pay-key-1", "toss-order-1", 30_000, "confirm-key-1");
 
         // then
         assertThat(result).isInstanceOf(TossResult.Unknown.class);

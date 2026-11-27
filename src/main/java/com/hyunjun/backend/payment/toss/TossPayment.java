@@ -9,6 +9,7 @@ public record TossPayment(
         String paymentKey,
         String orderId,
         String status,
+        String method,
         long totalAmount,
         long balanceAmount,
         Instant approvedAt,

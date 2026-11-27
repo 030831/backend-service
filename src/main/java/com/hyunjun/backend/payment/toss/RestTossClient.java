@@ -25,7 +25,7 @@ public class RestTossClient implements TossClient {
     private final RestClient tossRestClient;
 
     @Override
-    public TossResult confirm(String paymentKey, String orderId, long amount) {
+    public TossResult confirm(String paymentKey, String orderId, long amount, String idempotencyKey) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("paymentKey", paymentKey);
         body.put("orderId", orderId);
@@ -33,6 +33,7 @@ public class RestTossClient implements TossClient {
 
         return call(() -> tossRestClient.post()
                 .uri("/v1/payments/confirm")
+                .header("Idempotency-Key", idempotencyKey)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .retrieve()

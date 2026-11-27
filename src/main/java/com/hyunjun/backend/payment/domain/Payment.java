@@ -40,6 +40,9 @@ public class Payment extends BaseTimeEntity {
     @Column(length = 200)
     private String paymentKey;
 
+    @Column(length = 200)
+    private String requestedPaymentKey;
+
     @Column(nullable = false)
     private long amount;
 
