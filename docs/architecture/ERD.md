@@ -1,8 +1,8 @@
 # ERD
 
-- 기준 커밋: `da75902` (main)
-- 원본: `src/main/resources/db/migration/`의 Flyway 마이그레이션 V1~V12. 이 문서는 그 파일을 읽어 손으로 옮긴 것이다. 둘이 다르면 마이그레이션이 맞다.
-- 테이블은 10개다. 구현 전인 결제 테이블(`payments`, `payment_cancels`)은 넣지 않았다. 계획은 [ADR 032](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md)에 있다.
+- 기준 커밋: `d3fd89c` (main)
+- 원본: `src/main/resources/db/migration/`의 Flyway 마이그레이션 V1~V15. 이 문서는 그 파일을 읽어 손으로 옮긴 것이다. 둘이 다르면 마이그레이션이 맞다.
+- 테이블은 12개다. 토스 결제용 `payments`(결제 시도, V13)와 `payment_cancels`(결제 취소 요청, V14)가 들어 있고, V15가 `order_lines`에 `payment_cancel_id` 칸을 더했다. 이 표들에 값을 넣고 바꾸는 승인·취소 흐름은 아직 구현하지 않았다. 설계 이유는 [ADR 032](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md)와 [토스 결제 흐름과 장애 대응](토스-결제-흐름과-장애-대응.md)에 있다.
 
 ## 전체 그림
 
@@ -21,6 +21,9 @@ erDiagram
     stores ||--o{ order_lines : "주문받는다"
     accounts ||--o{ cart_items : "담는다"
     skus ||--o{ cart_items : "담긴다"
+    orders ||--o{ payments : "결제 시도 (시도마다 한 줄)"
+    payments ||--o{ payment_cancels : "취소 요청 (취소마다 한 줄)"
+    payment_cancels |o--o{ order_lines : "이 취소로 취소되는 항목"
 
     accounts {
         bigint id PK
@@ -115,6 +118,38 @@ erDiagram
         int quantity "1 이상"
         varchar(20) status
         datetime(6) canceled_at "NULL 가능"
+        bigint payment_cancel_id FK "NULL 가능"
+    }
+    payments {
+        bigint id PK
+        bigint order_id FK
+        varchar(20) provider
+        varchar(64) provider_order_id "토스용 주문번호"
+        varchar(200) payment_key "NULL 가능, 승인 확인 뒤에만 채움"
+        bigint amount "1 이상"
+        varchar(20) status
+        boolean partial_cancelable "NULL 가능"
+        datetime(6) authenticated_at "NULL 가능"
+        datetime(6) last_confirm_requested_at "NULL 가능"
+        datetime(6) approved_at "NULL 가능"
+        varchar(100) failure_code "NULL 가능"
+        varchar(200) review_reason "NULL 가능"
+        datetime(6) created_at
+        datetime(6) updated_at
+    }
+    payment_cancels {
+        bigint id PK
+        bigint payment_id FK
+        bigint amount "1 이상"
+        varchar(30) reason
+        varchar(200) reason_detail "NULL 가능"
+        varchar(64) idempotency_key UK
+        varchar(20) status
+        varchar(64) transaction_key "NULL 가능"
+        varchar(100) failure_code "NULL 가능"
+        datetime(6) completed_at "NULL 가능"
+        datetime(6) created_at
+        datetime(6) updated_at
     }
     cart_items {
         bigint id PK
@@ -240,6 +275,39 @@ erDiagram
 
 - `product_name`, `option_label`, `unit_price`는 주문할 때의 값을 복사한 것이다(`OrderLine.java:62-71`). 판매자가 나중에 이름이나 가격을 바꿔도 주문 내역은 그대로다.
 - `created_at`, `updated_at`이 없다.
+- `payment_cancel_id`는 V15가 더한 칸이다(`V15__add_payment_cancel_to_order_lines.sql:2-3`). 결제 후 취소를 토스에 요청할 때 그 항목이 어느 취소 요청에 묶였는지 가리킨다. NULL이 될 수 있고, 이 칸을 채우는 코드는 아직 없다. `status`에는 `ORDERED`, `CANCELED` 말고 `CANCEL_IN_PROGRESS`(취소 중) 값도 있다(`OrderLineStatus.java`). 이 값으로 바꾸는 코드도 아직 없다.
+
+### payments (결제 시도)
+
+만든 곳: `V13__create_payments.sql`. 한 줄이 결제 시도 한 번이다. 시도마다 토스에 보낼 주문번호를 새로 만든다([ADR 032](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md)).
+
+| 제약·인덱스 | 내용 | 위치 |
+|---|---|---|
+| `uk_payments_provider_order` | `(provider, provider_order_id)`는 하나뿐이다 | `V13__create_payments.sql:18` |
+| `uk_payments_provider_key` | `(provider, payment_key)`는 하나뿐이다. `payment_key`가 NULL인 행끼리는 걸리지 않는다(MySQL 규칙) | `V13__create_payments.sql:19` |
+| `fk_payments_order` | `order_id` → `orders.id` | `V13__create_payments.sql:20` |
+| `chk_payments_amount` | `amount > 0` | `V13__create_payments.sql:21` |
+| `idx_payments_status_requested` | `(status, last_confirm_requested_at)` 인덱스. 상태와 마지막 승인 요청 시각으로 시도를 찾을 때 쓴다 | `V13__create_payments.sql:22` |
+
+- `status`는 `READY`, `IN_PROGRESS`, `DONE`, `FAILED`, `CANCELED` 중 하나다(`PaymentStatus.java`). 지금 코드가 만드는 값은 `READY`뿐이다(`Payment.java`의 생성자). 전이는 [상태 전이도](상태-전이도.md)에 계획으로 적었다.
+- `payment_key`(토스가 인증 뒤에 주는 결제 번호)는 승인이 확인된 뒤에만 채우기로 했다. `partial_cancelable`, `authenticated_at`, `last_confirm_requested_at`, `approved_at`도 승인 흐름이 채울 칸이다. 지금은 모두 NULL이다.
+- **계획(표에는 아직 없음):** 손님이 보낸 결제 번호를 따로 받아 두는 `requested_payment_key` 칸을 더한다. 남의 결제 번호를 자기 주문에 쓰는 것을 막기 위해서이고, 승인이 확인되기 전까지는 이 칸에만 두고 `payment_key`에 넣지 않는다([ADR 032 갱신](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md#갱신2026-11-27)).
+- `payment_key` 칸은 `ascii_bin` 문자 집합이라 대소문자를 구분한다. `provider_order_id`는 영문·숫자·`-`·`_`·`=` 6~64자인지 `Payment` 생성자가 검사한다(`Payment.java`).
+
+### payment_cancels (결제 취소 요청)
+
+만든 곳: `V14__create_payment_cancels.sql`. 한 줄이 토스에 보내는 취소 한 번이다.
+
+| 제약·인덱스 | 내용 | 위치 |
+|---|---|---|
+| `uk_payment_cancels_idempotency` | `idempotency_key`는 하나뿐이다. 같은 취소를 다시 보낼 때만 같은 키를 쓰고, 새 취소는 새 키를 쓴다 | `V14__create_payment_cancels.sql:15` |
+| `fk_payment_cancels_payment` | `payment_id` → `payments.id` | `V14__create_payment_cancels.sql:16` |
+| `chk_payment_cancels_amount` | `amount > 0` | `V14__create_payment_cancels.sql:17` |
+| `idx_payment_cancels_status_created` | `(status, created_at)` 인덱스 | `V14__create_payment_cancels.sql:18` |
+
+- `status`는 `REQUESTED`, `DONE`, `FAILED` 중 하나다(`PaymentCancelStatus.java`). 지금 코드가 만드는 값은 `REQUESTED`뿐이다(`PaymentCancel.java`의 생성자).
+- 취소 사유(`reason`)는 정해 둔 목록의 값이고, "기타"일 때만 `reason_detail`이 필수다(`PaymentCancel.java`, `CancelReason.java`).
+- 취소 요청마다 멱등키를 따로 만드는 이유: 토스는 같은 키로 다른 금액의 취소를 보내도 오류 없이 첫 취소의 응답을 돌려줘서 새 취소가 된 것처럼 보이기 때문이다(실험 5의 D-5~D-7, [토스 실제 동작 실험 기록](../toss/토스-실제-동작-실험-기록.md)).
 
 ### cart_items (장바구니 항목)
 
