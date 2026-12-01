@@ -1,8 +1,8 @@
 # ERD
 
-- 기준 커밋: `d3fd89c` (main)
-- 원본: `src/main/resources/db/migration/`의 Flyway 마이그레이션 V1~V15. 이 문서는 그 파일을 읽어 손으로 옮긴 것이다. 둘이 다르면 마이그레이션이 맞다.
-- 테이블은 12개다. 토스 결제용 `payments`(결제 시도, V13)와 `payment_cancels`(결제 취소 요청, V14)가 들어 있고, V15가 `order_lines`에 `payment_cancel_id` 칸을 더했다. 이 표들에 값을 넣고 바꾸는 승인·취소 흐름은 아직 구현하지 않았다. 설계 이유는 [ADR 032](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md)와 [토스 결제 흐름과 장애 대응](토스-결제-흐름과-장애-대응.md)에 있다.
+- 기준 커밋: `f8e2fb3` (main)
+- 원본: `src/main/resources/db/migration/`의 Flyway 마이그레이션 V1~V16. 이 문서는 그 파일을 읽어 손으로 옮긴 것이다. 둘이 다르면 마이그레이션이 맞다.
+- 테이블은 12개다. 토스 결제용 `payments`(결제 시도, V13)와 `payment_cancels`(결제 취소 요청, V14)가 들어 있고, V15가 `order_lines`에 `payment_cancel_id` 칸을, V16이 `payments`에 `requested_payment_key` 칸을 더했다. 이 표들에 값을 넣고 바꾸는 승인·취소 흐름은 아직 구현하지 않았다. 설계 이유는 [ADR 032](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md)와 [토스 결제 흐름과 장애 대응](토스-결제-흐름과-장애-대응.md)에 있다.
 
 ## 전체 그림
 
@@ -136,6 +136,7 @@ erDiagram
         varchar(200) review_reason "NULL 가능"
         datetime(6) created_at
         datetime(6) updated_at
+        varchar(200) requested_payment_key "NULL 가능, 손님이 보낸 결제 번호"
     }
     payment_cancels {
         bigint id PK
@@ -273,13 +274,13 @@ erDiagram
 | `fk_order_lines_store` | `store_id` → `stores.id` | `V11__create_order_lines.sql:19` |
 | `chk_order_lines_values` | `unit_price >= 0`, `quantity >= 1` | `V11__create_order_lines.sql:20` |
 
-- `product_name`, `option_label`, `unit_price`는 주문할 때의 값을 복사한 것이다(`OrderLine.java:62-71`). 판매자가 나중에 이름이나 가격을 바꿔도 주문 내역은 그대로다.
+- `product_name`, `option_label`, `unit_price`는 주문할 때의 값을 복사한 것이다(`OrderLine.java:64-73`). 판매자가 나중에 이름이나 가격을 바꿔도 주문 내역은 그대로다.
 - `created_at`, `updated_at`이 없다.
 - `payment_cancel_id`는 V15가 더한 칸이다(`V15__add_payment_cancel_to_order_lines.sql:2-3`). 결제 후 취소를 토스에 요청할 때 그 항목이 어느 취소 요청에 묶였는지 가리킨다. NULL이 될 수 있고, 이 칸을 채우는 코드는 아직 없다. `status`에는 `ORDERED`, `CANCELED` 말고 `CANCEL_IN_PROGRESS`(취소 중) 값도 있다(`OrderLineStatus.java`). 이 값으로 바꾸는 코드도 아직 없다.
 
 ### payments (결제 시도)
 
-만든 곳: `V13__create_payments.sql`. 한 줄이 결제 시도 한 번이다. 시도마다 토스에 보낼 주문번호를 새로 만든다([ADR 032](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md)).
+만든 곳: `V13__create_payments.sql`, 요청받은 결제 번호 칸은 `V16__add_requested_payment_key_to_payments.sql:1-2`. 한 줄이 결제 시도 한 번이다. 시도마다 토스에 보낼 주문번호를 새로 만든다([ADR 032](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md)).
 
 | 제약·인덱스 | 내용 | 위치 |
 |---|---|---|
@@ -291,8 +292,8 @@ erDiagram
 
 - `status`는 `READY`, `IN_PROGRESS`, `DONE`, `FAILED`, `CANCELED` 중 하나다(`PaymentStatus.java`). 지금 코드가 만드는 값은 `READY`뿐이다(`Payment.java`의 생성자). 전이는 [상태 전이도](상태-전이도.md)에 계획으로 적었다.
 - `payment_key`(토스가 인증 뒤에 주는 결제 번호)는 승인이 확인된 뒤에만 채우기로 했다. `partial_cancelable`, `authenticated_at`, `last_confirm_requested_at`, `approved_at`도 승인 흐름이 채울 칸이다. 지금은 모두 NULL이다.
-- **계획(표에는 아직 없음):** 손님이 보낸 결제 번호를 따로 받아 두는 `requested_payment_key` 칸을 더한다. 남의 결제 번호를 자기 주문에 쓰는 것을 막기 위해서이고, 승인이 확인되기 전까지는 이 칸에만 두고 `payment_key`에 넣지 않는다([ADR 032 갱신](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md#갱신2026-11-27)).
-- `payment_key` 칸은 `ascii_bin` 문자 집합이라 대소문자를 구분한다. `provider_order_id`는 영문·숫자·`-`·`_`·`=` 6~64자인지 `Payment` 생성자가 검사한다(`Payment.java`).
+- `requested_payment_key`는 V16이 더한 칸이다(`V16__add_requested_payment_key_to_payments.sql:1-2`, `Payment.java`의 `requestedPaymentKey`). 손님이 보낸 결제 번호를 따로 받아 두는 칸이고 유일 제약이 없다. 남의 결제 번호를 자기 주문에 쓰는 것을 막기 위해서이고, 승인이 확인되기 전까지는 이 칸에만 두고 `payment_key`에 넣지 않기로 했다. 이 칸을 채우는 코드는 아직 없어서 지금은 NULL이다([ADR 032 갱신](../adr/032-결제-시도마다-새-결제사-주문번호를-만들고-결제-표를-따로-둔다.md#갱신2026-11-27)).
+- `payment_key`와 `requested_payment_key` 칸은 `ascii_bin` 문자 집합이라 대소문자를 구분한다. `provider_order_id`는 영문·숫자·`-`·`_`·`=` 6~64자인지 `Payment` 생성자가 검사한다(`Payment.java`).
 
 ### payment_cancels (결제 취소 요청)
 

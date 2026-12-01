@@ -16,7 +16,7 @@
 
 테이블은 SQL 파일로 만들고 Flyway가 순서대로 적용한다. Hibernate는 만들지 않고 검사만 한다.
 
-- 변경마다 `src/main/resources/db/migration/`에 `V번호__설명.sql` 파일을 하나 더한다. 지금 V1부터 V12까지 있다.
+- 변경마다 `src/main/resources/db/migration/`에 `V번호__설명.sql` 파일을 하나 더한다. 기준 커밋에는 V1부터 V12까지 있다.
 - 앱이 시작될 때 Flyway가 아직 적용하지 않은 파일을 번호 순으로 실행한다.
 - Hibernate는 `ddl-auto: validate`로 둔다. 엔티티와 테이블이 맞지 않으면 앱이 뜨지 않는다.
 - FK, UNIQUE, CHECK 제약은 SQL에 이름을 붙여 직접 쓴다.
@@ -33,9 +33,9 @@
 ## 근거
 
 - 코드
-  - 마이그레이션 파일 12개: `src/main/resources/db/migration/V1__create_accounts.sql` ~ `V12__create_cart_items.sql`
+  - 마이그레이션 파일(기준 커밋에서 12개): `src/main/resources/db/migration/V1__create_accounts.sql` ~ `V12__create_cart_items.sql`
   - Hibernate는 검사만: `application.yaml:12-14`
-  - 의존성: `build.gradle:26-28`
+  - 의존성: `build.gradle:25-26`(커밋 `f8e2fb3` 기준)
   - 운영 설정(체크섬 검사, clean 금지): `application-prod.yaml:13-18`
   - 번호로만 가리키는 관계의 FK 예: `V5__create_stores.sql:8`과 `Store.java:21-22`
   - 이름 붙인 CHECK 제약 예: `V8__create_stocks.sql:9`, `V10__create_orders.sql:26-29`

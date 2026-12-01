@@ -99,7 +99,7 @@
 
 그 밖에 정한 것: 승인 요청에 멱등키를 붙여 같은 승인을 다시 보내도 결제가 한 번만 되게 하고, 손님이 보낸 결제 번호는 토스 승인이 확인된 뒤에만 유일 칸에 저장해 남의 결제 번호를 쓰지 못하게 하며, 결제수단은 카드·간편결제만 받습니다(결제 완료 뒤 검사, 가상계좌면 닫고 취소). 손님이 다시 결제하는 경우의 처리, 거래·정산 대조 등은 아직 검토 중입니다.
 
-토스 테스트 환경에서 승인·조회·취소 요청을 직접 보내 확인한 동작은 [토스 실제 동작 실험 기록](docs/toss/토스-실제-동작-실험-기록.md)에 정리했습니다(각 실험은 한 번씩 했습니다). 결정 이유는 [ADR 029~034](docs/adr)에 있습니다.
+토스 테스트 환경에서 승인·조회·취소 요청을 직접 보내 확인한 동작은 [토스 실제 동작 실험 기록](docs/toss/토스-실제-동작-실험-기록.md)에 정리했습니다(각 실험은 한 번씩 했습니다). 결정 이유는 [ADR 029~037](docs/adr)에 있습니다.
 
 구현: [TossResult](src/main/java/com/hyunjun/backend/payment/toss/TossResult.java), [RestTossClient](src/main/java/com/hyunjun/backend/payment/toss/RestTossClient.java), [Payment](src/main/java/com/hyunjun/backend/payment/domain/Payment.java)
 

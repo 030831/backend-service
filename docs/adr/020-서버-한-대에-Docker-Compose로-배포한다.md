@@ -35,7 +35,7 @@
 - 코드
   - 컨테이너 세 개: `deploy/compose.yaml:2-71`. 앱 포트는 서버 자신에게만: `deploy/compose.yaml:18-19`
   - Caddy 설정: `deploy/Caddyfile:1-3`
-  - 이미지 만들기(층 나누기, root가 아닌 사용자로 실행): `Dockerfile:1-19`. jar 이름 고정: `build.gradle:49-52`
+  - 이미지 만들기(층 나누기, root가 아닌 사용자로 실행): `Dockerfile:1-19`. jar 이름 고정: `build.gradle:46-49`(커밋 `f8e2fb3` 기준)
   - 테스트 → 이미지 → 배포: `.github/workflows/ci.yml:16-45`, `ci.yml:46-80`, `ci.yml:82-112`
   - 커밋 번호 태그: `ci.yml:61-63`. 배포를 켜고 끄는 변수: `ci.yml:85`. 상태 확인: `ci.yml:101-110`
   - 되돌리기 워크플로: `.github/workflows/rollback.yml:3-40`
