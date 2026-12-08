@@ -1,0 +1,5 @@
+node_modules/
+dist/
+
+# 로컬 환경 변수 파일(비밀값)은 올리지 않는다.
+.env*.local
